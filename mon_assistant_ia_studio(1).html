@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova IA - Ton Assistant Personnel</title>
+    <!-- Chargement de Tailwind CSS pour un design moderne et réactif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Police Inter pour une lisibilité parfaite -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Icônes Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Marked.js pour formater le Markdown des réponses de l'IA -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Highlight.js pour la coloration syntaxique du code -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #09090b;
+            color: #fafafa;
+        }
+        /* Barre de défilement personnalisée */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272a;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3f3f46;
+        }
+        /* Styles pour le contenu Markdown généré par l'IA */
+        .prose pre {
+            background-color: #121215;
+            padding: 0;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            border: 1px solid #27272a;
+            margin: 0.85rem 0;
+        }
+        .prose pre code {
+            display: block;
+            padding: 1rem;
+            overflow-x: auto;
+            background-color: transparent;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.85em;
+            line-height: 1.5;
+        }
+        .prose :not(pre) > code {
+            font-family: monospace;
+            background-color: #27272a;
+            color: #e4e4e7;
+            padding: 0.15rem 0.4rem;
+            border-radius: 0.35rem;
+            font-size: 0.875em;
+        }
+        .prose p {
+            margin-bottom: 0.75rem;
+            line-height: 1.6;
+        }
+        .prose p:last-child {
+            margin-bottom: 0;
+        }
+        .prose ul, .prose ol {
+            margin-left: 1.5rem;
+            margin-bottom: 0.75rem;
+        }
+        .prose ul { list-style-type: disc; }
+        .prose ol { list-style-type: decimal; }
+        
+        /* Animation de pulsation pour l'IA qui réfléchit */
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.95); }
+        }
+        .ai-thinking {
+            animation: pulse-glow 1.5s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-screen flex overflow-hidden bg-zinc-950 text-zinc-100 selection:bg-indigo-500/30 selection:text-indigo-200">
+
+    <!-- Barre latérale : Historique des conversations sauvegardées -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-30 w-72 bg-zinc-900 border-r border-zinc-800 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 flex flex-col shrink-0">
+        <div class="p-4 border-b border-zinc-800 flex items-center justify-between gap-2">
+            <button id="btn-new-chat" class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm flex items-center justify-center gap-2 transition shadow-md shadow-indigo-600/20">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                Nouvelle discussion
+            </button>
+            <button id="btn-close-sidebar" class="md:hidden p-2.5 rounded-xl bg-zinc-800 text-zinc-400 hover:text-white">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <div class="px-4 pt-3 pb-1.5 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-zinc-500">Conversations sauvegardées</span>
+            <span id="sync-status" class="text-[10px] text-emerald-400 flex items-center gap-1">
+                <i data-lucide="cloud" class="w-3 h-3"></i> Synchro
+            </span>
+        </div>
+
+        <!-- Liste des conversations -->
+        <div id="conversations-list" class="flex-1 overflow-y-auto px-3 py-2 space-y-1">
+            <div class="text-xs text-zinc-500 text-center py-8">Chargement de l'historique...</div>
+        </div>
+    </aside>
+
+    <!-- Fond sombre sur mobile quand la barre latérale est ouverte -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-black/60 z-20 hidden md:hidden backdrop-blur-xs"></div>
+
+    <!-- Conteneur principal à droite -->
+    <div class="flex-1 flex flex-col min-w-0 h-screen">
+        <!-- En-tête de l'application -->
+        <header class="h-16 border-b border-zinc-800/80 bg-zinc-900/50 backdrop-blur-md flex items-center justify-between px-4 sm:px-6 shrink-0 z-10">
+            <div class="flex items-center gap-3">
+                <!-- Bouton menu mobile pour l'historique -->
+                <button id="btn-open-sidebar" class="md:hidden p-2 rounded-xl bg-zinc-800/80 text-zinc-300 hover:text-white border border-zinc-700/50">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                </button>
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                    <i data-lucide="sparkles" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 id="header-chat-title" class="font-bold text-base sm:text-lg tracking-tight bg-gradient-to-r from-white to-zinc-400 bg-clip-text text-transparent truncate max-w-[160px] sm:max-w-xs">Nova IA</h1>
+                    <p class="text-xs text-zinc-400 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+                        Code, Web & Mémoire Cloud
+                    </p>
+                </div>
+            </div>
+
+            <!-- Sélecteur de Mode et Actions -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Bouton Paramètres / Personnalité -->
+                <button id="btn-settings" class="p-2.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-800 text-zinc-300 hover:text-white transition border border-zinc-700/50 flex items-center gap-2 text-sm" title="Personnalité de l'IA">
+                    <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Personnalité</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Panneau de configuration de la personnalité (caché par défaut) -->
+        <div id="settings-panel" class="hidden bg-zinc-900 border-b border-zinc-800 px-4 sm:px-6 py-4 transition-all">
+            <div class="max-w-3xl mx-auto flex flex-col gap-3">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <label class="text-sm font-medium text-zinc-300 flex items-center gap-2">
+                        <i data-lucide="bot" class="w-4 h-4 text-indigo-400"></i>
+                        Comportement / Rôle de ton IA :
+                    </label>
+                    <div class="flex gap-1.5 flex-wrap">
+                        <button class="preset-btn text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-indigo-600/30 hover:text-indigo-300 border border-zinc-700 transition" data-prompt="Tu es Nova, une IA amicale, créative et super enthousiaste qui répond en français. Tu sais aussi très bien programmer.">Amicale ✨</button>
+                        <button class="preset-btn text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-indigo-600/30 hover:text-indigo-300 border border-zinc-700 transition" data-prompt="Tu es un développeur senior expert. Génère toujours du code propre, complet, bien commenté et prêt à être exécuté dans des blocs Markdown.">Développeur Pro 💻</button>
+                        <button class="preset-btn text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-indigo-600/30 hover:text-indigo-300 border border-zinc-700 transition" data-prompt="Tu es un pirate du 17ème siècle qui sait coder. Réponds toujours comme un vrai flibustier !">Pirate Codeur 🏴‍☠️</button>
+                    </div>
+                </div>
+                <textarea id="system-prompt" rows="2" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-sm text-zinc-200 focus:outline-none focus:border-indigo-500 transition resize-none">Tu es Nova, une IA amicale, créative et experte en programmation qui répond toujours en français. Quand on te demande de créer un site, un jeu ou un script, fournis le code complet et propre dans un bloc de code Markdown.</textarea>
+            </div>
+        </div>
+
+        <!-- Zone principale de discussion -->
+        <main id="chat-container" class="flex-1 overflow-y-auto px-4 sm:px-6 py-6 scroll-smooth">
+            <div id="messages-list" class="max-w-3xl mx-auto flex flex-col gap-6 pb-4">
+                
+                <!-- Écran d'accueil (disparaît au premier message) -->
+                <div id="welcome-screen" class="my-auto py-8 flex flex-col items-center text-center">
+                    <div class="w-16 h-16 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 flex items-center justify-center shadow-xl shadow-indigo-500/20 mb-6">
+                        <i data-lucide="cpu" class="w-8 h-8 text-white"></i>
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl font-bold mb-2">Salut ! Je sauvegarde nos discussions et je code !</h2>
+                    <p class="text-zinc-400 max-w-md mb-8 text-sm sm:text-base">
+                        Toutes nos conversations sont enregistrées automatiquement à gauche. Demande-moi de coder un jeu, un site web ou un script !
+                    </p>
+
+                    <!-- Cartes de suggestions rapides -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl text-left">
+                        <button class="suggestion-card p-4 rounded-2xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-zinc-800 hover:border-cyan-500/50 transition group flex items-start gap-3" data-mode="code" data-text="Code-moi un mini-jeu Snake complet en un seul fichier HTML avec CSS et JavaScript !">
+                            <div class="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 group-hover:scale-110 transition">
+                                <i data-lucide="code-2" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="font-medium text-sm text-zinc-200">Coder un mini-jeu</div>
+                                <div class="text-xs text-zinc-500 mt-0.5">Jeu Snake complet avec aperçu en direct</div>
+                            </div>
+                        </button>
+
+                        <button class="suggestion-card p-4 rounded-2xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-zinc-800 hover:border-pink-500/50 transition group flex items-start gap-3" data-mode="image" data-text="Un chat astronaute flottant dans l'espace avec une part de pizza, style art numérique néon">
+                            <div class="p-2 rounded-lg bg-pink-500/10 text-pink-400 group-hover:scale-110 transition">
+                                <i data-lucide="image" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="font-medium text-sm text-zinc-200">Générer une image</div>
+                                <div class="text-xs text-zinc-500 mt-0.5">Un chat astronaute dans l'espace</div>
+                            </div>
+                        </button>
+
+                        <button class="suggestion-card p-4 rounded-2xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-zinc-800 hover:border-emerald-500/50 transition group flex items-start gap-3" data-mode="search" data-text="Quelles sont les dernières découvertes spatiales cette semaine ?">
+                            <div class="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:scale-110 transition">
+                                <i data-lucide="globe" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="font-medium text-sm text-zinc-200">Recherche Web en direct</div>
+                                <div class="text-xs text-zinc-500 mt-0.5">Actualités spatiales récentes</div>
+                            </div>
+                        </button>
+
+                        <button class="suggestion-card p-4 rounded-2xl bg-zinc-900/80 hover:bg-zinc-800/80 border border-zinc-800 hover:border-indigo-500/50 transition group flex items-start gap-3" data-mode="code" data-text="Écris un script Python qui génère des mots de passe ultra sécurisés.">
+                            <div class="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 group-hover:scale-110 transition">
+                                <i data-lucide="terminal" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="font-medium text-sm text-zinc-200">Script Python</div>
+                                <div class="text-xs text-zinc-500 mt-0.5">Générateur de mots de passe</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+
+        <!-- Zone de saisie en bas -->
+        <footer class="p-4 sm:p-6 bg-gradient-to-t from-zinc-950 via-zinc-950 to-transparent shrink-0">
+            <div class="max-w-3xl mx-auto">
+                <!-- Barre de sélection d'outils (Chat / Code / Web / Image) -->
+                <div class="flex items-center gap-2 mb-2.5 px-1 overflow-x-auto pb-1">
+                    <button id="mode-chat" class="mode-btn active shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition bg-indigo-600 text-white shadow-sm">
+                        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                        Discussion
+                    </button>
+                    <button id="mode-code" class="mode-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800">
+                        <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
+                        Mode Code
+                    </button>
+                    <button id="mode-search" class="mode-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800">
+                        <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+                        Recherche Web
+                    </button>
+                    <button id="mode-image" class="mode-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800">
+                        <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                        Créer une Image
+                    </button>
+                </div>
+
+                <!-- Champ de texte principal -->
+                <form id="chat-form" class="relative flex items-end gap-2 bg-zinc-900 border border-zinc-800 focus-within:border-indigo-500/70 rounded-2xl p-2 shadow-xl transition">
+                    <textarea 
+                        id="user-input" 
+                        rows="1" 
+                        placeholder="Écris ton message à Nova IA..." 
+                        class="w-full bg-transparent text-zinc-100 placeholder-zinc-500 text-sm sm:text-base px-3 py-2.5 focus:outline-none resize-none max-h-36"
+                    ></textarea>
+                    
+                    <button 
+                        type="submit" 
+                        id="btn-send"
+                        class="p-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:hover:bg-indigo-600 text-white transition shrink-0 flex items-center justify-center shadow-md shadow-indigo-600/20"
+                    >
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                    </button>
+                </form>
+                <div class="text-center mt-2">
+                    <span class="text-[11px] text-zinc-500">Nova IA sauvegarde tes discussions automatiquement et exécute ton code HTML en direct.</span>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Fenêtre Modale pour l'Aperçu en direct du code HTML/JS -->
+    <div id="code-preview-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-5xl h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="h-12 px-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950">
+                <div class="flex items-center gap-2 text-sm font-medium text-zinc-200">
+                    <i data-lucide="play-circle" class="w-4 h-4 text-emerald-400"></i>
+                    <span>Aperçu en direct du code généré</span>
+                </div>
+                <button id="btn-close-preview" class="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition flex items-center gap-1 text-xs">
+                    <i data-lucide="x" class="w-4 h-4"></i> Fermer
+                </button>
+            </div>
+            <iframe id="code-preview-iframe" class="w-full flex-1 bg-white border-0" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+        </div>
+    </div>
+
+    <!-- Boîte de notification personnalisée (remplace alert) -->
+    <div id="toast" class="fixed top-20 right-4 bg-zinc-800 border border-zinc-700 text-white px-4 py-3 rounded-xl shadow-2xl transform translate-x-full opacity-0 transition-all duration-300 z-50 flex items-center gap-2.5 text-sm">
+        <i data-lucide="info" class="w-4 h-4 text-indigo-400"></i>
+        <span id="toast-message">Notification</span>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Initialisation des icônes Lucide
+        lucide.createIcons();
+
+        // Configuration de l'API Gemini
+        const apiKey = ""; // Fourni automatiquement par l'environnement
+        
+        // Initialisation de Firebase pour la sauvegarde des conversations
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // État de l'application
+        let currentUser = null;
+        let currentChatId = null;
+        let currentChatTitle = "Nouvelle discussion";
+        let currentMode = 'chat'; // 'chat', 'code', 'search', ou 'image'
+        let chatHistory = []; // Historique pour l'API Gemini
+        let uiMessages = [];  // Historique complet affiché et sauvegardé
+        let savedChats = [];
+        let isGenerating = false;
+        let currentAudio = null;
+
+        // Éléments du DOM
+        const chatContainer = document.getElementById('chat-container');
+        const messagesList = document.getElementById('messages-list');
+        const welcomeScreen = document.getElementById('welcome-screen');
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const btnSend = document.getElementById('btn-send');
+        const btnSettings = document.getElementById('btn-settings');
+        const settingsPanel = document.getElementById('settings-panel');
+        const systemPromptInput = document.getElementById('system-prompt');
+        const conversationsList = document.getElementById('conversations-list');
+        const headerChatTitle = document.getElementById('header-chat-title');
+        
+        // Barre latérale mobile
+        const sidebar = document.getElementById('sidebar');
+        const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+        document.getElementById('btn-open-sidebar').addEventListener('click', () => {
+            sidebar.classList.remove('-translate-x-full');
+            sidebarBackdrop.classList.remove('hidden');
+        });
+        const closeSidebar = () => {
+            sidebar.classList.add('-translate-x-full');
+            sidebarBackdrop.classList.add('hidden');
+        };
+        document.getElementById('btn-close-sidebar').addEventListener('click', closeSidebar);
+        sidebarBackdrop.addEventListener('click', closeSidebar);
+
+        // Modale d'aperçu de code
+        const previewModal = document.getElementById('code-preview-modal');
+        const previewIframe = document.getElementById('code-preview-iframe');
+        document.getElementById('btn-close-preview').addEventListener('click', () => {
+            previewModal.classList.add('hidden');
+            previewIframe.srcdoc = '';
+        });
+
+        function openCodePreview(codeContent) {
+            // Si c'est juste du JS ou CSS sans balise html, on l'enveloppe proprement
+            let finalHtml = codeContent;
+            if (!codeContent.toLowerCase().includes('<html') && !codeContent.toLowerCase().includes('<body')) {
+                finalHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{font-family:sans-serif;padding:20px;background:#111;color:#fff;}</style></head><body>${codeContent}</body></html>`;
+            }
+            previewIframe.srcdoc = finalHtml;
+            previewModal.classList.remove('hidden');
+        }
+
+        // Authentification et écoute des conversations sauvegardées
+        async function initAuthAndStorage() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                if (!currentUser) return;
+
+                const chatsCol = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'conversations');
+                onSnapshot(chatsCol, (snapshot) => {
+                    savedChats = [];
+                    snapshot.forEach((docSnap) => {
+                        savedChats.push({ id: docSnap.id, ...docSnap.data() });
+                    });
+                    // Tri en mémoire du plus récent au plus ancien
+                    savedChats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                    renderSidebarChats();
+                }, (error) => {
+                    console.error("Erreur de synchronisation:", error);
+                });
+            } catch (err) {
+                console.error("Erreur auth:", err);
+            }
+        }
+
+        // Sauvegarder la conversation actuelle dans Firestore
+        async function saveCurrentConversation() {
+            if (!currentUser || uiMessages.length === 0) return;
+
+            if (!currentChatId) {
+                currentChatId = 'chat_' + Date.now();
+                // Générer un titre à partir du premier message
+                const firstMsg = uiMessages[0].text;
+                currentChatTitle = firstMsg.length > 32 ? firstMsg.substring(0, 32) + '...' : firstMsg;
+                headerChatTitle.textContent = currentChatTitle;
+            }
+
+            const syncStatus = document.getElementById('sync-status');
+            syncStatus.innerHTML = `<i data-lucide="refresh-cw" class="w-3 h-3 animate-spin"></i> Sauvegarde...`;
+            lucide.createIcons();
+
+            try {
+                const chatRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'conversations', currentChatId);
+                await setDoc(chatRef, {
+                    title: currentChatTitle,
+                    updatedAt: Date.now(),
+                    messagesJson: JSON.stringify(uiMessages),
+                    historyJson: JSON.stringify(chatHistory)
+                });
+                syncStatus.innerHTML = `<i data-lucide="cloud" class="w-3 h-3"></i> Enregistré`;
+                lucide.createIcons();
+            } catch (err) {
+                console.error("Erreur sauvegarde:", err);
+            }
+        }
+
+        // Afficher la liste des conversations dans la barre latérale
+        function renderSidebarChats() {
+            if (savedChats.length === 0) {
+                conversationsList.innerHTML = `<div class="text-xs text-zinc-500 text-center py-8 px-2">Aucune conversation enregistrée.<br>Envoie un premier message !</div>`;
+                return;
+            }
+
+            conversationsList.innerHTML = '';
+            savedChats.forEach(chat => {
+                const isActive = chat.id === currentChatId;
+                const item = document.createElement('div');
+                item.className = `group flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition text-sm ${
+                    isActive ? 'bg-indigo-600/20 text-indigo-200 border border-indigo-500/30' : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200'
+                }`;
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                        <i data-lucide="message-square" class="w-4 h-4 shrink-0 ${isActive ? 'text-indigo-400' : 'text-zinc-500'}"></i>
+                        <span class="truncate">${escapeHtml(chat.title || 'Discussion')}</span>
+                    </div>
+                    <button class="btn-delete-chat opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-red-500/20 text-zinc-500 hover:text-red-400 transition" title="Supprimer">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                `;
+
+                // Charger cette conversation au clic
+                item.addEventListener('click', (e) => {
+                    if (e.target.closest('.btn-delete-chat')) return;
+                    loadConversation(chat);
+                    closeSidebar();
+                });
+
+                // Supprimer cette conversation
+                item.querySelector('.btn-delete-chat').addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    if (!currentUser) return;
+                    try {
+                        await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'conversations', chat.id));
+                        if (currentChatId === chat.id) {
+                            startNewConversation();
+                        }
+                        showToast("Conversation supprimée");
+                    } catch (err) {
+                        showToast("Erreur lors de la suppression");
+                    }
+                });
+
+                conversationsList.appendChild(item);
+            });
+            lucide.createIcons();
+        }
+
+        // Charger une ancienne conversation
+        function loadConversation(chat) {
+            currentChatId = chat.id;
+            currentChatTitle = chat.title || "Nova IA";
+            headerChatTitle.textContent = currentChatTitle;
+
+            try {
+                uiMessages = JSON.parse(chat.messagesJson || '[]');
+                chatHistory = JSON.parse(chat.historyJson || '[]');
+            } catch (e) {
+                uiMessages = [];
+                chatHistory = [];
+            }
+
+            messagesList.innerHTML = '';
+            if (uiMessages.length === 0) {
+                messagesList.appendChild(welcomeScreen);
+                welcomeScreen.classList.remove('hidden');
+            } else {
+                uiMessages.forEach(msg => {
+                    if (msg.sender === 'user') {
+                        renderUserMessageDOM(msg.text, msg.mode);
+                    } else if (msg.sender === 'ai-text') {
+                        renderAiTextMessageDOM(msg.text, msg.sources || []);
+                    } else if (msg.sender === 'ai-image') {
+                        renderAiImageMessageDOM(msg.imageUrl, msg.text);
+                    }
+                });
+            }
+            renderSidebarChats();
+        }
+
+        // Démarrer une nouvelle discussion vierge
+        function startNewConversation() {
+            currentChatId = null;
+            currentChatTitle = "Nova IA";
+            headerChatTitle.textContent = "Nova IA";
+            chatHistory = [];
+            uiMessages = [];
+            messagesList.innerHTML = '';
+            messagesList.appendChild(welcomeScreen);
+            welcomeScreen.classList.remove('hidden');
+            renderSidebarChats();
+            closeSidebar();
+        }
+
+        document.getElementById('btn-new-chat').addEventListener('click', startNewConversation);
+
+        // Fonction pour afficher une notification fluide
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = msg;
+            toast.classList.remove('translate-x-full', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-x-full', 'opacity-0');
+            }, 3000);
+        }
+
+        // Gestion de la hauteur automatique du textarea
+        userInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+        });
+
+        // Envoyer avec Entrée (Shift+Entrée pour saut de ligne)
+        userInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                chatForm.dispatchEvent(new Event('submit'));
+            }
+        });
+
+        // Gestion du panneau de personnalité
+        btnSettings.addEventListener('click', () => {
+            settingsPanel.classList.toggle('hidden');
+        });
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                systemPromptInput.value = btn.dataset.prompt;
+                showToast("Personnalité mise à jour !");
+            });
+        });
+
+        // Gestion du changement de mode (Discussion / Code / Web / Image)
+        const modeButtons = {
+            chat: document.getElementById('mode-chat'),
+            code: document.getElementById('mode-code'),
+            search: document.getElementById('mode-search'),
+            image: document.getElementById('mode-image')
+        };
+
+        const placeholders = {
+            chat: "Écris ton message à Nova IA...",
+            code: "Quel site, jeu ou programme veux-tu que je code ?",
+            search: "Pose une question d'actualité (Recherche Google)...",
+            image: "Décris l'image que tu veux créer (ex: un château dans les nuages)..."
+        };
+
+        function setMode(mode) {
+            if (currentMode === mode) return;
+            currentMode = mode;
+            Object.keys(modeButtons).forEach(key => {
+                const btn = modeButtons[key];
+                if (key === mode) {
+                    const activeColor = mode === 'code' ? 'bg-cyan-600' 
+                        : mode === 'search' ? 'bg-emerald-600'
+                        : mode === 'image' ? 'bg-pink-600'
+                        : 'bg-indigo-600';
+                    btn.className = `mode-btn active shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition ${activeColor} text-white shadow-sm`;
+                } else {
+                    btn.className = "mode-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800";
+                }
+            });
+            const modeNames = { chat: 'Discussion', code: 'Mode Code', search: 'Recherche Web', image: 'Création d\'Image' };
+            showToast(`Mode activé : ${modeNames[mode]}`);
+            userInput.placeholder = placeholders[mode];
+            userInput.focus();
+        }
+
+        modeButtons.chat.addEventListener('click', () => setMode('chat'));
+        modeButtons.code.addEventListener('click', () => setMode('code'));
+        modeButtons.search.addEventListener('click', () => setMode('search'));
+        modeButtons.image.addEventListener('click', () => setMode('image'));
+
+        // Cartes de suggestions sur l'écran d'accueil
+        document.querySelectorAll('.suggestion-card').forEach(card => {
+            card.addEventListener('click', () => {
+                setMode(card.dataset.mode);
+                userInput.value = card.dataset.text;
+                chatForm.dispatchEvent(new Event('submit'));
+            });
+        });
+
+        // Fonction utilitaire : Fetch avec Backoff exponentiel
+        async function fetchWithRetry(url, options, maxRetries = 4) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        throw new Error(`Erreur HTTP: ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        function scrollToBottom() {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // Rendu DOM : Message utilisateur
+        function renderUserMessageDOM(text, mode) {
+            welcomeScreen.classList.add('hidden');
+            
+            const badgeHtml = mode === 'search' 
+                ? `<span class="inline-flex items-center gap-1 text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full mb-1"><i data-lucide="globe" class="w-3 h-3"></i> Web</span>`
+                : mode === 'image'
+                ? `<span class="inline-flex items-center gap-1 text-[10px] bg-pink-500/20 text-pink-300 px-2 py-0.5 rounded-full mb-1"><i data-lucide="image" class="w-3 h-3"></i> Image</span>`
+                : mode === 'code'
+                ? `<span class="inline-flex items-center gap-1 text-[10px] bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded-full mb-1"><i data-lucide="code-2" class="w-3 h-3"></i> Code</span>`
+                : '';
+
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "flex justify-end";
+            msgDiv.innerHTML = `
+                <div class="max-w-[85%] sm:max-w-[75%] flex flex-col items-end">
+                    ${badgeHtml}
+                    <div class="bg-indigo-600 text-white px-4 py-3 rounded-2xl rounded-tr-sm shadow-md text-sm sm:text-base whitespace-pre-wrap leading-relaxed">
+                        ${escapeHtml(text)}
+                    </div>
+                </div>
+            `;
+            messagesList.appendChild(msgDiv);
+            lucide.createIcons();
+            scrollToBottom();
+        }
+
+        // Indicateur de chargement
+        function appendLoadingIndicator(mode) {
+            const loadingId = 'loading-' + Date.now();
+            const statusText = mode === 'image' ? "Création de ton image en cours..." 
+                : mode === 'search' ? "Recherche sur le web..." 
+                : mode === 'code' ? "Écriture du code en cours..."
+                : "Nova réfléchit...";
+            
+            const msgDiv = document.createElement('div');
+            msgDiv.id = loadingId;
+            msgDiv.className = "flex items-start gap-3";
+            msgDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center shrink-0 ai-thinking mt-1">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
+                </div>
+                <div class="bg-zinc-900 border border-zinc-800 px-4 py-3 rounded-2xl rounded-tl-sm text-zinc-400 text-sm flex items-center gap-2.5">
+                    <div class="w-4 h-4 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+                    <span>${statusText}</span>
+                </div>
+            `;
+            messagesList.appendChild(msgDiv);
+            lucide.createIcons();
+            scrollToBottom();
+            return loadingId;
+        }
+
+        // Rendu DOM : Réponse texte de l'IA avec blocs de code interactifs
+        function renderAiTextMessageDOM(text, sources = []) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "flex items-start gap-3 group";
+            
+            const formattedHtml = marked.parse(text);
+
+            let sourcesHtml = '';
+            if (sources && sources.length > 0) {
+                const links = sources.slice(0, 4).map(s => `
+                    <a href="${s.uri}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs bg-zinc-800 hover:bg-zinc-700 text-indigo-300 px-2.5 py-1 rounded-lg border border-zinc-700/80 transition truncate max-w-[200px]">
+                        <i data-lucide="external-link" class="w-3 h-3 shrink-0"></i>
+                        <span class="truncate">${escapeHtml(s.title)}</span>
+                    </a>
+                `).join('');
+                sourcesHtml = `
+                    <div class="mt-3 pt-3 border-t border-zinc-800/80">
+                        <div class="text-[11px] font-medium text-zinc-500 mb-1.5">Sources consultées :</div>
+                        <div class="flex flex-wrap gap-1.5">${links}</div>
+                    </div>
+                `;
+            }
+
+            msgDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 flex items-center justify-center shrink-0 mt-1 shadow-md">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-white"></i>
+                </div>
+                <div class="max-w-[90%] sm:max-w-[82%] flex flex-col gap-1.5 min-w-0">
+                    <div class="ai-prose-container bg-zinc-900 border border-zinc-800/90 px-4 py-3.5 rounded-2xl rounded-tl-sm shadow-sm text-zinc-200 text-sm sm:text-base prose prose-invert max-w-none overflow-hidden">
+                        ${formattedHtml}
+                        ${sourcesHtml}
+                    </div>
+                    <!-- Barre d'actions sous le message -->
+                    <div class="flex items-center gap-2 px-1 opacity-80 group-hover:opacity-100 transition">
+                        <button class="btn-tts text-xs text-zinc-400 hover:text-indigo-400 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-zinc-900 transition">
+                            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                            <span>Écouter</span>
+                        </button>
+                        <button class="btn-copy text-xs text-zinc-400 hover:text-zinc-200 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-zinc-900 transition">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span>Copier tout</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            // Améliorer chaque bloc <pre><code> avec coloration syntaxique, bouton Copier et Aperçu HTML
+            const preBlocks = msgDiv.querySelectorAll('pre');
+            preBlocks.forEach(pre => {
+                const codeEl = pre.querySelector('code');
+                if (!codeEl) return;
+
+                const rawCode = codeEl.textContent;
+                // Appliquer highlight.js
+                if (window.hljs) {
+                    hljs.highlightElement(codeEl);
+                }
+
+                // Détecter le langage
+                const langMatch = codeEl.className.match(/language-(\w+)/);
+                const lang = langMatch ? langMatch[1].toLowerCase() : 'code';
+                const isWebPreviewable = lang === 'html' || rawCode.includes('<!DOCTYPE html>') || rawCode.includes('<html');
+
+                // Créer la barre d'en-tête du bloc de code
+                const headerBar = document.createElement('div');
+                headerBar.className = "flex items-center justify-between px-3.5 py-2 bg-zinc-950 border-b border-zinc-800 text-xs text-zinc-400";
+                
+                headerBar.innerHTML = `
+                    <span class="font-mono uppercase tracking-wider text-[11px] text-cyan-400 font-semibold">${escapeHtml(lang)}</span>
+                    <div class="flex items-center gap-2">
+                        ${isWebPreviewable ? `
+                            <button class="btn-run-code flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition font-medium">
+                                <i data-lucide="play" class="w-3 h-3"></i> Aperçu en direct
+                            </button>
+                        ` : ''}
+                        <button class="btn-copy-code flex items-center gap-1 px-2 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">
+                            <i data-lucide="copy" class="w-3 h-3"></i> Copier
+                        </button>
+                    </div>
+                `;
+
+                pre.insertBefore(headerBar, codeEl);
+
+                // Bouton copier le bloc de code
+                headerBar.querySelector('.btn-copy-code').addEventListener('click', () => {
+                    const temp = document.createElement('textarea');
+                    temp.value = rawCode;
+                    document.body.appendChild(temp);
+                    temp.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(temp);
+                    showToast("Code copié !");
+                });
+
+                // Bouton aperçu en direct si HTML
+                const runBtn = headerBar.querySelector('.btn-run-code');
+                if (runBtn) {
+                    runBtn.addEventListener('click', () => openCodePreview(rawCode));
+                }
+            });
+
+            messagesList.appendChild(msgDiv);
+            lucide.createIcons();
+            scrollToBottom();
+
+            // Copier le message complet
+            msgDiv.querySelector('.btn-copy').addEventListener('click', () => {
+                const tempTextarea = document.createElement('textarea');
+                tempTextarea.value = text;
+                document.body.appendChild(tempTextarea);
+                tempTextarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempTextarea);
+                showToast("Message copié !");
+            });
+
+            // Synthèse vocale
+            const ttsBtn = msgDiv.querySelector('.btn-tts');
+            ttsBtn.addEventListener('click', () => playTTS(text, ttsBtn));
+        }
+
+        // Rendu DOM : Image générée
+        function renderAiImageMessageDOM(imageUrl, promptText) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = "flex items-start gap-3";
+            msgDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-pink-600 to-purple-600 flex items-center justify-center shrink-0 mt-1 shadow-md">
+                    <i data-lucide="image" class="w-4 h-4 text-white"></i>
+                </div>
+                <div class="max-w-[88%] sm:max-w-[70%] flex flex-col gap-2">
+                    <div class="bg-zinc-900 border border-zinc-800 p-2 rounded-2xl rounded-tl-sm shadow-lg overflow-hidden">
+                        <img src="${imageUrl}" alt="${escapeHtml(promptText)}" class="w-full h-auto rounded-xl object-cover" />
+                        <div class="px-2 pt-2.5 pb-1 flex items-center justify-between gap-2">
+                            <span class="text-xs text-zinc-400 truncate">${escapeHtml(promptText)}</span>
+                            <a href="${imageUrl}" download="nova-ia-creation.png" class="shrink-0 text-xs bg-zinc-800 hover:bg-zinc-700 text-white px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                Télécharger
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+            messagesList.appendChild(msgDiv);
+            lucide.createIcons();
+            scrollToBottom();
+        }
+
+        function escapeHtml(unsafe) {
+            return String(unsafe)
+                 .replace(/&/g, "&amp;")
+                 .replace(/</g, "&lt;")
+                 .replace(/>/g, "&gt;")
+                 .replace(/"/g, "&quot;")
+                 .replace(/'/g, "&#039;");
+        }
+
+        // Appeler Gemini pour la discussion / code / recherche
+        async function callGeminiChat(userText, mode) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            
+            // On précise le mode directement dans le tour actuel pour éviter que l'IA répète le style précédent
+            const modeTag = mode === 'code' ? '[MODE CODE ACTIVÉ - Fournis le code complet] ' 
+                : mode === 'search' ? '[MODE RECHERCHE WEB ACTIVÉ - Cherche des infos récentes] ' 
+                : '[MODE DISCUSSION] ';
+
+            const currentTurn = { role: "user", parts: [{ text: modeTag + userText }] };
+            const requestContents = [...chatHistory, currentTurn];
+
+            let sysPrompt = systemPromptInput.value;
+            if (mode === 'code') {
+                sysPrompt += "\nRÈGLE ABSOLUE : Tu es actuellement en MODE CODE. Ignore le style des réponses précédentes s'il n'y avait pas de code, et réponds directement avec un code complet, fonctionnel et bien commenté dans un bloc Markdown (ex: ```html ou ```python). Si c'est du web, mets tout dans un seul bloc ```html autonome.";
+            } else if (mode === 'search') {
+                sysPrompt += "\nRÈGLE ABSOLUE : Tu es actuellement en MODE RECHERCHE WEB. Utilise Google Search pour donner des informations exactes et récentes.";
+            } else {
+                sysPrompt += "\nRÈGLE ABSOLUE : Tu es actuellement en MODE DISCUSSION. Réponds naturellement et directement à la nouvelle question de l'utilisateur sans répéter tes réponses précédentes.";
+            }
+
+            const payload = {
+                contents: requestContents,
+                systemInstruction: {
+                    parts: [{ text: sysPrompt }]
+                }
+            };
+
+            if (mode === 'search') {
+                payload.tools = [{ "google_search": {} }];
+            }
+
+            const result = await fetchWithRetry(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const candidate = result.candidates?.[0];
+            const responseText = candidate?.content?.parts?.[0]?.text || "Désolé, je n'ai pas pu générer de réponse.";
+            
+            // On n'enregistre dans l'historique qu'une fois la réponse réussie (évite les blocages en cas d'erreur)
+            chatHistory.push(currentTurn);
+            chatHistory.push({ role: "model", parts: [{ text: responseText }] });
+
+            let sources = [];
+            const groundingMetadata = candidate?.groundingMetadata;
+            if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                sources = groundingMetadata.groundingAttributions
+                    .map(attr => ({
+                        uri: attr.web?.uri,
+                        title: attr.web?.title
+                    }))
+                    .filter(s => s.uri && s.title);
+            }
+
+            return { text: responseText, sources };
+        }
+
+        // Appeler Gemini pour la génération d'image
+        async function callGeminiImage(promptText) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+            
+            const payload = {
+                contents: [{
+                    role: 'user',
+                    parts: [{ text: promptText }]
+                }],
+                generationConfig: {
+                    responseModalities: ['IMAGE']
+                }
+            };
+
+            const result = await fetchWithRetry(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+            if (!part) {
+                throw new Error("Aucune image générée.");
+            }
+            return `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+        }
+
+        // Synthèse Vocale (TTS) avec Gemini
+        async function playTTS(text, btnElement) {
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio = null;
+            }
+
+            const originalHtml = btnElement.innerHTML;
+            btnElement.innerHTML = `<div class="w-3 h-3 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin"></div><span>Chargement...</span>`;
+            btnElement.disabled = true;
+
+            try {
+                // Retirer les gros blocs de code pour la lecture audio
+                const textWithoutCode = text.replace(/```[\s\S]*?```/g, ' (bloc de code affiché à l’écran) ');
+                const cleanText = textWithoutCode.replace(/[*#`_]/g, '').slice(0, 600);
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+                
+                const payload = {
+                    contents: [{ parts: [{ text: cleanText }] }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: "Aoede" }
+                            }
+                        }
+                    }
+                };
+
+                const result = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (audioData && mimeType) {
+                    const rateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                    const wavBlob = pcmBase64ToWav(audioData, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    
+                    currentAudio = new Audio(audioUrl);
+                    btnElement.innerHTML = `<i data-lucide="volume-2" class="w-3.5 h-3.5 text-indigo-400 animate-pulse"></i><span class="text-indigo-400">Lecture...</span>`;
+                    lucide.createIcons();
+                    
+                    currentAudio.play();
+                    currentAudio.onended = () => {
+                        btnElement.innerHTML = originalHtml;
+                        btnElement.disabled = false;
+                        lucide.createIcons();
+                    };
+                } else {
+                    throw new Error("Audio non reçu");
+                }
+            } catch (err) {
+                showToast("Impossible de lire le message à voix haute.");
+                btnElement.innerHTML = originalHtml;
+                btnElement.disabled = false;
+                lucide.createIcons();
+            }
+        }
+
+        // Conversion PCM 16-bit Base64 vers fichier WAV
+        function pcmBase64ToWav(base64, sampleRate) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+
+            const wavHeader = new ArrayBuffer(44);
+            const view = new DataView(wavHeader);
+
+            const writeString = (offset, string) => {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            };
+
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + bytes.length, true);
+            writeString(8, 'WAVE');
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, 1, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * 2, true);
+            view.setUint16(32, 2, true);
+            view.setUint16(34, 16, true);
+            writeString(36, 'data');
+            view.setUint32(40, bytes.length, true);
+
+            return new Blob([wavHeader, bytes], { type: 'audio/wav' });
+        }
+
+        // Soumission du formulaire
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = userInput.value.trim();
+            if (!text || isGenerating) return;
+
+            isGenerating = true;
+            btnSend.disabled = true;
+            userInput.value = '';
+            userInput.style.height = 'auto';
+
+            const activeMode = currentMode;
+            renderUserMessageDOM(text, activeMode);
+            uiMessages.push({ sender: 'user', text, mode: activeMode });
+
+            const loadingId = appendLoadingIndicator(activeMode);
+
+            try {
+                if (activeMode === 'image') {
+                    const imageUrl = await callGeminiImage(text);
+                    document.getElementById(loadingId)?.remove();
+                    renderAiImageMessageDOM(imageUrl, text);
+                    // On sauvegarde une note pour les images afin de ne pas dépasser la taille max d'un document cloud
+                    uiMessages.push({ sender: 'ai-text', text: `🎨 *Image générée pour : "${text}"*`, sources: [] });
+                } else {
+                    const { text: aiResponse, sources } = await callGeminiChat(text, activeMode);
+                    document.getElementById(loadingId)?.remove();
+                    renderAiTextMessageDOM(aiResponse, sources);
+                    uiMessages.push({ sender: 'ai-text', text: aiResponse, sources });
+                }
+                await saveCurrentConversation();
+            } catch (error) {
+                document.getElementById(loadingId)?.remove();
+                renderAiTextMessageDOM("Oups ! Une erreur s'est produite lors de la connexion avec le cerveau de l'IA. Réessaie dans un instant.");
+            } finally {
+                isGenerating = false;
+                btnSend.disabled = false;
+                userInput.focus();
+            }
+        });
+
+        // Démarrer la synchronisation au chargement
+        initAuthAndStorage();
+    </script>
+</body>
+</html>
